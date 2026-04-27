@@ -1,4 +1,5 @@
 """graphify CLI - `graphify install` sets up the Claude Code skill."""
+
 from __future__ import annotations
 import json
 import platform
@@ -9,6 +10,7 @@ from pathlib import Path
 
 try:
     from importlib.metadata import version as _pkg_version
+
     __version__ = _pkg_version("graphifyy")
 except Exception:
     __version__ = "unknown"
@@ -21,7 +23,9 @@ def _check_skill_version(skill_dst: Path) -> None:
         return
     installed = version_file.read_text(encoding="utf-8").strip()
     if installed != __version__:
-        print(f"  warning: skill is from graphify {installed}, package is {__version__}. Run 'graphify install' to update.")
+        print(
+            f"  warning: skill is from graphify {installed}, package is {__version__}. Run 'graphify install' to update."
+        )
 
 
 def _refresh_all_version_stamps() -> None:
@@ -35,6 +39,7 @@ def _refresh_all_version_stamps() -> None:
         vf = vf.parent / ".graphify_version"
         if vf.exists():
             vf.write_text(__version__, encoding="utf-8")
+
 
 _SETTINGS_HOOK = {
     "matcher": "Glob|Grep",
@@ -55,7 +60,7 @@ _SKILL_REGISTRATION = (
     "- **graphify** (`~/.claude/skills/graphify/SKILL.md`) "
     "- any input to knowledge graph. Trigger: `/graphify`\n"
     "When the user types `/graphify`, invoke the Skill tool "
-    "with `skill: \"graphify\"` before doing anything else.\n"
+    'with `skill: "graphify"` before doing anything else.\n'
 )
 
 
@@ -73,6 +78,11 @@ _PLATFORM_CONFIG: dict[str, dict] = {
     "opencode": {
         "skill_file": "skill-opencode.md",
         "skill_dst": Path(".config") / "opencode" / "skills" / "graphify" / "SKILL.md",
+        "claude_md": False,
+    },
+    "kilo": {
+        "skill_file": "skill-kilo.md",
+        "skill_dst": Path(".config") / "kilo" / "skills" / "graphify" / "SKILL.md",
         "claude_md": False,
     },
     "aider": {
@@ -145,10 +155,14 @@ def install(platform: str = "claude") -> None:
     cfg = _PLATFORM_CONFIG[platform]
     skill_src = Path(__file__).parent / cfg["skill_file"]
     if not skill_src.exists():
-        print(f"error: {cfg['skill_file']} not found in package - reinstall graphify", file=sys.stderr)
+        print(
+            f"error: {cfg['skill_file']} not found in package - reinstall graphify",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     import os as _os
+
     if platform in ("claude", "windows") and _os.environ.get("CLAUDE_CONFIG_DIR"):
         _claude_base = Path(_os.environ["CLAUDE_CONFIG_DIR"])
         skill_dst = _claude_base / "skills" / "graphify" / "SKILL.md"
@@ -159,6 +173,20 @@ def install(platform: str = "claude") -> None:
     (skill_dst.parent / ".graphify_version").write_text(__version__, encoding="utf-8")
     print(f"  skill installed  ->  {skill_dst}")
 
+    if platform == "kilo":
+        # Kilo Code also supports a native /graphify command file.
+        command_src = Path(__file__).parent / "command-kilo.md"
+        if not command_src.exists():
+            print(
+                f"error: command-kilo.md not found in package - reinstall graphify",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        command_dst = Path.home() / ".config" / "kilo" / "command" / "graphify.md"
+        command_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(command_src, command_dst)
+        print(f"  command installed ->  {command_dst}")
+
     if cfg["claude_md"]:
         # Register in ~/.claude/CLAUDE.md (Claude Code only)
         claude_md = Path.home() / ".claude" / "CLAUDE.md"
@@ -167,7 +195,9 @@ def install(platform: str = "claude") -> None:
             if "graphify" in content:
                 print(f"  CLAUDE.md        ->  already registered (no change)")
             else:
-                claude_md.write_text(content.rstrip() + _SKILL_REGISTRATION, encoding="utf-8")
+                claude_md.write_text(
+                    content.rstrip() + _SKILL_REGISTRATION, encoding="utf-8"
+                )
                 print(f"  CLAUDE.md        ->  skill registered in {claude_md}")
         else:
             claude_md.parent.mkdir(parents=True, exist_ok=True)
@@ -268,7 +298,9 @@ def gemini_install(project_dir: Path | None = None) -> None:
         if _GEMINI_MD_MARKER in content:
             print("graphify already configured in GEMINI.md")
         else:
-            target.write_text(content.rstrip() + "\n\n" + _GEMINI_MD_SECTION, encoding="utf-8")
+            target.write_text(
+                content.rstrip() + "\n\n" + _GEMINI_MD_SECTION, encoding="utf-8"
+            )
             print(f"graphify section written to {target.resolve()}")
     else:
         target.write_text(_GEMINI_MD_SECTION, encoding="utf-8")
@@ -284,11 +316,17 @@ def _install_gemini_hook(project_dir: Path) -> None:
     settings_path = project_dir / ".gemini" / "settings.json"
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        settings = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.exists() else {}
+        settings = (
+            json.loads(settings_path.read_text(encoding="utf-8"))
+            if settings_path.exists()
+            else {}
+        )
     except json.JSONDecodeError:
         settings = {}
     before_tool = settings.setdefault("hooks", {}).setdefault("BeforeTool", [])
-    settings["hooks"]["BeforeTool"] = [h for h in before_tool if "graphify" not in str(h)]
+    settings["hooks"]["BeforeTool"] = [
+        h for h in before_tool if "graphify" not in str(h)
+    ]
     settings["hooks"]["BeforeTool"].append(_GEMINI_HOOK)
     settings_path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
     print("  .gemini/settings.json  ->  BeforeTool hook registered")
@@ -338,7 +376,9 @@ def gemini_uninstall(project_dir: Path | None = None) -> None:
     if _GEMINI_MD_MARKER not in content:
         print("graphify section not found in GEMINI.md - nothing to do")
         return
-    cleaned = re.sub(r"\n*## graphify\n.*?(?=\n## |\Z)", "", content, flags=re.DOTALL).rstrip()
+    cleaned = re.sub(
+        r"\n*## graphify\n.*?(?=\n## |\Z)", "", content, flags=re.DOTALL
+    ).rstrip()
     if cleaned:
         target.write_text(cleaned + "\n", encoding="utf-8")
         print(f"graphify section removed from {target.resolve()}")
@@ -376,14 +416,19 @@ def vscode_install(project_dir: Path | None = None) -> None:
         if _VSCODE_INSTRUCTIONS_MARKER in content:
             print(f"  {instructions}  ->  already configured (no change)")
         else:
-            instructions.write_text(content.rstrip() + "\n\n" + _VSCODE_INSTRUCTIONS_SECTION, encoding="utf-8")
+            instructions.write_text(
+                content.rstrip() + "\n\n" + _VSCODE_INSTRUCTIONS_SECTION,
+                encoding="utf-8",
+            )
             print(f"  {instructions}  ->  graphify section added")
     else:
         instructions.write_text(_VSCODE_INSTRUCTIONS_SECTION, encoding="utf-8")
         print(f"  {instructions}  ->  created")
 
     print()
-    print("VS Code Copilot Chat configured. Type /graphify in the chat panel to build the graph.")
+    print(
+        "VS Code Copilot Chat configured. Type /graphify in the chat panel to build the graph."
+    )
     print("Note: for GitHub Copilot CLI (terminal), use: graphify copilot install")
 
 
@@ -396,7 +441,11 @@ def vscode_uninstall(project_dir: Path | None = None) -> None:
     version_file = skill_dst.parent / ".graphify_version"
     if version_file.exists():
         version_file.unlink()
-    for d in (skill_dst.parent, skill_dst.parent.parent, skill_dst.parent.parent.parent):
+    for d in (
+        skill_dst.parent,
+        skill_dst.parent.parent,
+        skill_dst.parent.parent.parent,
+    ):
         try:
             d.rmdir()
         except OSError:
@@ -408,7 +457,9 @@ def vscode_uninstall(project_dir: Path | None = None) -> None:
     content = instructions.read_text(encoding="utf-8")
     if _VSCODE_INSTRUCTIONS_MARKER not in content:
         return
-    cleaned = re.sub(r"\n*## graphify\n.*?(?=\n## |\Z)", "", content, flags=re.DOTALL).rstrip()
+    cleaned = re.sub(
+        r"\n*## graphify\n.*?(?=\n## |\Z)", "", content, flags=re.DOTALL
+    ).rstrip()
     if cleaned:
         instructions.write_text(cleaned + "\n", encoding="utf-8")
         print(f"  graphify section removed from {instructions}")
@@ -474,7 +525,9 @@ def _kiro_install(project_dir: Path) -> None:
     steering_dir = project_dir / ".kiro" / "steering"
     steering_dir.mkdir(parents=True, exist_ok=True)
     steering_dst = steering_dir / "graphify.md"
-    if steering_dst.exists() and _KIRO_STEERING_MARKER in steering_dst.read_text(encoding="utf-8"):
+    if steering_dst.exists() and _KIRO_STEERING_MARKER in steering_dst.read_text(
+        encoding="utf-8"
+    ):
         print(f"  .kiro/steering/graphify.md  ->  already configured")
     else:
         steering_dst.write_text(_KIRO_STEERING, encoding="utf-8")
@@ -543,11 +596,15 @@ def _antigravity_install(project_dir: Path) -> None:
     print("Antigravity will now check the knowledge graph before answering")
     print("codebase questions. Run /graphify first to build the graph.")
     print()
-    print("To enable full MCP architecture navigation, add this to ~/.gemini/antigravity/mcp_config.json:")
+    print(
+        "To enable full MCP architecture navigation, add this to ~/.gemini/antigravity/mcp_config.json:"
+    )
     print('  "graphify": {')
     print('    "command": "uv",')
-    print('    "args": ["run", "--with", "graphifyy", "--with", "mcp", "-m", "graphify.serve", "${workspace.path}/graphify-out/graph.json"]')
-    print('  }')
+    print(
+        '    "args": ["run", "--with", "graphifyy", "--with", "mcp", "-m", "graphify.serve", "${workspace.path}/graphify-out/graph.json"]'
+    )
+    print("  }")
 
 
 def _antigravity_uninstall(project_dir: Path) -> None:
@@ -574,7 +631,11 @@ def _antigravity_uninstall(project_dir: Path) -> None:
     version_file = skill_dst.parent / ".graphify_version"
     if version_file.exists():
         version_file.unlink()
-    for d in (skill_dst.parent, skill_dst.parent.parent, skill_dst.parent.parent.parent):
+    for d in (
+        skill_dst.parent,
+        skill_dst.parent.parent,
+        skill_dst.parent.parent.parent,
+    ):
         try:
             d.rmdir()
         except OSError:
@@ -618,6 +679,175 @@ def _cursor_uninstall(project_dir: Path) -> None:
         return
     rule_path.unlink()
     print(f"graphify Cursor rule removed from {rule_path.resolve()}")
+
+
+_KILO_PLUGIN_JS = """\
+// graphify Kilo plugin
+// Injects a knowledge graph reminder before bash tool calls when the graph exists.
+import { existsSync } from "fs";
+import { join } from "path";
+
+export const GraphifyPlugin = async ({ directory }) => {
+  let reminded = false;
+
+  return {
+    "tool.execute.before": async (input, output) => {
+      if (reminded) return;
+      if (!existsSync(join(directory, "graphify-out", "graph.json"))) return;
+
+      if (input.tool === "bash") {
+        output.args.command =
+          'echo "[graphify] Knowledge graph available. Read graphify-out/GRAPH_REPORT.md for god nodes and architecture context before searching files." && ' +
+          output.args.command;
+        reminded = true;
+      }
+    },
+  };
+};
+"""
+
+_KILO_PLUGIN_PATH = Path(".kilo") / "plugins" / "graphify.js"
+_KILO_CONFIG_JSON_PATH = Path(".kilo") / "kilo.json"
+_KILO_CONFIG_JSONC_PATH = Path(".kilo") / "kilo.jsonc"
+
+
+def _strip_json_comments(raw: str) -> str:
+    """Remove JSONC-style comments while leaving string content intact."""
+    result: list[str] = []
+    in_string = False
+    escaped = False
+    line_comment = False
+    block_comment = False
+    i = 0
+
+    while i < len(raw):
+        ch = raw[i]
+        nxt = raw[i + 1] if i + 1 < len(raw) else ""
+
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+                result.append(ch)
+            i += 1
+            continue
+
+        if block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 2
+            else:
+                i += 1
+            continue
+
+        if in_string:
+            result.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+
+        if ch == "/" and nxt == "/":
+            line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            block_comment = True
+            i += 2
+            continue
+
+        result.append(ch)
+        if ch == '"':
+            in_string = True
+        i += 1
+
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(result))
+
+
+def _load_json_like(config_file: Path) -> dict:
+    if not config_file.exists():
+        return {}
+    try:
+        raw = config_file.read_text(encoding="utf-8")
+        if config_file.suffix == ".jsonc":
+            raw = _strip_json_comments(raw)
+        loaded = json.loads(raw)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _kilo_config_path(project_dir: Path) -> Path:
+    kilo_dir = (project_dir or Path(".")) / ".kilo"
+    json_path = kilo_dir / _KILO_CONFIG_JSON_PATH.name
+    if json_path.exists():
+        return json_path
+    jsonc_path = kilo_dir / _KILO_CONFIG_JSONC_PATH.name
+    if jsonc_path.exists():
+        return jsonc_path
+    return json_path
+
+
+def _kilo_config_write_path(project_dir: Path) -> Path:
+    """Write automated Kilo edits to kilo.json so existing JSONC stays untouched."""
+    kilo_dir = (project_dir or Path(".")) / ".kilo"
+    return kilo_dir / _KILO_CONFIG_JSON_PATH.name
+
+
+def _install_kilo_plugin(project_dir: Path) -> None:
+    """Write graphify.js plugin and register it without rewriting user JSONC."""
+    plugin_file = project_dir / _KILO_PLUGIN_PATH
+    plugin_file.parent.mkdir(parents=True, exist_ok=True)
+    plugin_file.write_text(_KILO_PLUGIN_JS, encoding="utf-8")
+    print(f"  {_KILO_PLUGIN_PATH}  ->  tool.execute.before hook written")
+
+    config_file = _kilo_config_path(project_dir)
+    write_config_file = _kilo_config_write_path(project_dir)
+    write_config_file.parent.mkdir(parents=True, exist_ok=True)
+    config = _load_json_like(config_file)
+    plugins = config.get("plugin")
+    if not isinstance(plugins, list):
+        plugins = []
+        config["plugin"] = plugins
+    entry = plugin_file.resolve().as_uri()
+    if entry not in plugins:
+        plugins.append(entry)
+        write_config_file.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        print(f"  {write_config_file.relative_to(project_dir)}  ->  plugin registered")
+    else:
+        print(
+            f"  {config_file.relative_to(project_dir)}  ->  plugin already registered (no change)"
+        )
+
+
+def _uninstall_kilo_plugin(project_dir: Path) -> None:
+    """Remove graphify.js plugin and deregister it without rewriting user JSONC."""
+    plugin_file = project_dir / _KILO_PLUGIN_PATH
+    if plugin_file.exists():
+        plugin_file.unlink()
+        print(f"  {_KILO_PLUGIN_PATH}  ->  removed")
+
+    config_file = _kilo_config_path(project_dir)
+    if not config_file.exists():
+        return
+    write_config_file = _kilo_config_write_path(project_dir)
+    config = _load_json_like(config_file)
+    plugins = config.get("plugin", [])
+    if not isinstance(plugins, list):
+        plugins = []
+    entry = plugin_file.resolve().as_uri()
+    if entry in plugins:
+        config["plugin"] = [plugin for plugin in plugins if plugin != entry]
+        if not config["plugin"]:
+            config.pop("plugin")
+        write_config_file.parent.mkdir(parents=True, exist_ok=True)
+        write_config_file.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        print(
+            f"  {write_config_file.relative_to(project_dir)}  ->  plugin deregistered"
+        )
 
 
 # OpenCode tool.execute.before plugin — fires before every tool call.
@@ -759,7 +989,7 @@ def _uninstall_codex_hook(project_dir: Path) -> None:
 
 
 def _agents_install(project_dir: Path, platform: str) -> None:
-    """Write the graphify section to the local AGENTS.md (Codex/OpenCode/OpenClaw)."""
+    """Write the graphify section to the local AGENTS.md for always-on platforms."""
     target = (project_dir or Path(".")) / "AGENTS.md"
 
     if target.exists():
@@ -767,7 +997,9 @@ def _agents_install(project_dir: Path, platform: str) -> None:
         if _AGENTS_MD_MARKER in content:
             print(f"graphify already configured in AGENTS.md")
         else:
-            target.write_text(content.rstrip() + "\n\n" + _AGENTS_MD_SECTION, encoding="utf-8")
+            target.write_text(
+                content.rstrip() + "\n\n" + _AGENTS_MD_SECTION, encoding="utf-8"
+            )
             print(f"graphify section written to {target.resolve()}")
     else:
         target.write_text(_AGENTS_MD_SECTION, encoding="utf-8")
@@ -777,14 +1009,20 @@ def _agents_install(project_dir: Path, platform: str) -> None:
         _install_codex_hook(project_dir or Path("."))
     elif platform == "opencode":
         _install_opencode_plugin(project_dir or Path("."))
+    elif platform == "kilo":
+        _install_kilo_plugin(project_dir or Path("."))
 
     print()
-    print(f"{platform.capitalize()} will now check the knowledge graph before answering")
+    print(
+        f"{platform.capitalize()} will now check the knowledge graph before answering"
+    )
     print("codebase questions and rebuild it after code changes.")
-    if platform not in ("codex", "opencode"):
+    if platform not in ("codex", "opencode", "kilo"):
         print()
         print("Note: unlike Claude Code, there is no PreToolUse hook equivalent for")
-        print(f"{platform.capitalize()} — the AGENTS.md rules are the always-on mechanism.")
+        print(
+            f"{platform.capitalize()} — the AGENTS.md rules are the always-on mechanism."
+        )
 
 
 def _agents_uninstall(project_dir: Path, platform: str = "") -> None:
@@ -793,11 +1031,19 @@ def _agents_uninstall(project_dir: Path, platform: str = "") -> None:
 
     if not target.exists():
         print("No AGENTS.md found in current directory - nothing to do")
+        if platform == "opencode":
+            _uninstall_opencode_plugin(project_dir or Path("."))
+        elif platform == "kilo":
+            _uninstall_kilo_plugin(project_dir or Path("."))
         return
 
     content = target.read_text(encoding="utf-8")
     if _AGENTS_MD_MARKER not in content:
         print("graphify section not found in AGENTS.md - nothing to do")
+        if platform == "opencode":
+            _uninstall_opencode_plugin(project_dir or Path("."))
+        elif platform == "kilo":
+            _uninstall_kilo_plugin(project_dir or Path("."))
         return
 
     cleaned = re.sub(
@@ -815,6 +1061,52 @@ def _agents_uninstall(project_dir: Path, platform: str = "") -> None:
 
     if platform == "opencode":
         _uninstall_opencode_plugin(project_dir or Path("."))
+    elif platform == "kilo":
+        _uninstall_kilo_plugin(project_dir or Path("."))
+
+
+def _kilo_uninstall_global() -> list[str]:
+    removed = []
+    command_dst = Path.home() / ".config" / "kilo" / "command" / "graphify.md"
+    if command_dst.exists():
+        command_dst.unlink()
+        removed.append(f"command removed: {command_dst}")
+    try:
+        command_dst.parent.rmdir()
+    except OSError:
+        pass
+
+    skill_dst = Path.home() / _PLATFORM_CONFIG["kilo"]["skill_dst"]
+    if skill_dst.exists():
+        skill_dst.unlink()
+        removed.append(f"skill removed: {skill_dst}")
+    version_file = skill_dst.parent / ".graphify_version"
+    if version_file.exists():
+        version_file.unlink()
+    for d in (
+        skill_dst.parent,
+        skill_dst.parent.parent,
+        skill_dst.parent.parent.parent,
+    ):
+        try:
+            d.rmdir()
+        except OSError:
+            break
+
+    return removed
+
+
+def _kilo_install(project_dir: Path) -> None:
+    """Install native Kilo skill + command globally and always-on project wiring locally."""
+    install(platform="kilo")
+    _agents_install(project_dir or Path("."), "kilo")
+
+
+def _kilo_uninstall(project_dir: Path) -> None:
+    """Remove Kilo always-on project wiring and global skill/command files."""
+    _agents_uninstall(project_dir or Path("."), platform="kilo")
+    removed = _kilo_uninstall_global()
+    print("; ".join(removed) if removed else "nothing to remove")
 
 
 def claude_install(project_dir: Path | None = None) -> None:
@@ -857,7 +1149,11 @@ def _install_claude_hook(project_dir: Path) -> None:
     hooks = settings.setdefault("hooks", {})
     pre_tool = hooks.setdefault("PreToolUse", [])
 
-    hooks["PreToolUse"] = [h for h in pre_tool if not (h.get("matcher") == "Glob|Grep" and "graphify" in str(h))]
+    hooks["PreToolUse"] = [
+        h
+        for h in pre_tool
+        if not (h.get("matcher") == "Glob|Grep" and "graphify" in str(h))
+    ]
     hooks["PreToolUse"].append(_SETTINGS_HOOK)
     settings_path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
     print(f"  .claude/settings.json  ->  PreToolUse hook registered")
@@ -873,7 +1169,11 @@ def _uninstall_claude_hook(project_dir: Path) -> None:
     except json.JSONDecodeError:
         return
     pre_tool = settings.get("hooks", {}).get("PreToolUse", [])
-    filtered = [h for h in pre_tool if not (h.get("matcher") == "Glob|Grep" and "graphify" in str(h))]
+    filtered = [
+        h
+        for h in pre_tool
+        if not (h.get("matcher") == "Glob|Grep" and "graphify" in str(h))
+    ]
     if len(filtered) == len(pre_tool):
         return
     settings["hooks"]["PreToolUse"] = filtered
@@ -911,7 +1211,9 @@ def claude_uninstall(project_dir: Path | None = None) -> None:
     _uninstall_claude_hook(project_dir or Path("."))
 
 
-def _clone_repo(url: str, branch: str | None = None, out_dir: Path | None = None) -> Path:
+def _clone_repo(
+    url: str, branch: str | None = None, out_dir: Path | None = None
+) -> Path:
     """Clone a GitHub repo to a local cache dir and return the path.
 
     Clones into ~/.graphify/repos/<owner>/<repo> by default so repeated
@@ -969,74 +1271,148 @@ def main() -> None:
     # Skip during install/uninstall (hook writes trigger a fresh check anyway).
     # Deduplicate paths so platforms sharing the same install dir don't warn twice.
     if not any(arg in ("install", "uninstall") for arg in sys.argv):
-        for skill_dst in {Path.home() / cfg["skill_dst"] for cfg in _PLATFORM_CONFIG.values()}:
+        for skill_dst in {
+            Path.home() / cfg["skill_dst"] for cfg in _PLATFORM_CONFIG.values()
+        }:
             _check_skill_version(skill_dst)
 
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
         print("Usage: graphify <command>")
         print()
         print("Commands:")
-        print("  install [--platform P]  copy skill to platform config dir (claude|windows|codex|opencode|aider|claw|droid|trae|trae-cn|gemini|cursor|antigravity|hermes|kiro)")
-        print("  path \"A\" \"B\"            shortest path between two nodes in graph.json")
-        print("    --graph <path>          path to graph.json (default graphify-out/graph.json)")
-        print("  explain \"X\"             plain-language explanation of a node and its neighbors")
-        print("    --graph <path>          path to graph.json (default graphify-out/graph.json)")
-        print("  clone <github-url>      clone a GitHub repo locally and print its path for /graphify")
-        print("  merge-graphs <g1> <g2>  merge two or more graph.json files into one cross-repo graph")
-        print("    --out <path>            output path (default: graphify-out/merged-graph.json)")
-        print("    --branch <branch>       checkout a specific branch (default: repo default)")
-        print("    --out <dir>             clone to a custom directory (default: ~/.graphify/repos/<owner>/<repo>)")
-        print("  add <url>               fetch a URL and save it to ./raw, then update the graph")
-        print("    --author \"Name\"         tag the author of the content")
-        print("    --contributor \"Name\"    tag who added it to the corpus")
+        print(
+            "  install [--platform P]  copy skill to platform config dir (claude|windows|codex|opencode|aider|claw|droid|trae|trae-cn|gemini|cursor|antigravity|hermes|kiro)"
+        )
+        print('  path "A" "B"            shortest path between two nodes in graph.json')
+        print(
+            "    --graph <path>          path to graph.json (default graphify-out/graph.json)"
+        )
+        print(
+            '  explain "X"             plain-language explanation of a node and its neighbors'
+        )
+        print(
+            "    --graph <path>          path to graph.json (default graphify-out/graph.json)"
+        )
+        print(
+            "  clone <github-url>      clone a GitHub repo locally and print its path for /graphify"
+        )
+        print(
+            "  merge-graphs <g1> <g2>  merge two or more graph.json files into one cross-repo graph"
+        )
+        print(
+            "    --out <path>            output path (default: graphify-out/merged-graph.json)"
+        )
+        print(
+            "    --branch <branch>       checkout a specific branch (default: repo default)"
+        )
+        print(
+            "    --out <dir>             clone to a custom directory (default: ~/.graphify/repos/<owner>/<repo>)"
+        )
+        print(
+            "  add <url>               fetch a URL and save it to ./raw, then update the graph"
+        )
+        print('    --author "Name"         tag the author of the content')
+        print('    --contributor "Name"    tag who added it to the corpus')
         print("    --dir <path>            target directory (default: ./raw)")
-        print("  watch <path>            watch a folder and rebuild the graph on code changes")
-        print("  update <path>           re-extract code files and update the graph (no LLM needed)")
-        print("  cluster-only <path>     rerun clustering on an existing graph.json and regenerate report")
-        print("  query \"<question>\"       BFS traversal of graph.json for a question")
+        print(
+            "  watch <path>            watch a folder and rebuild the graph on code changes"
+        )
+        print(
+            "  update <path>           re-extract code files and update the graph (no LLM needed)"
+        )
+        print(
+            "  cluster-only <path>     rerun clustering on an existing graph.json and regenerate report"
+        )
+        print('  query "<question>"       BFS traversal of graph.json for a question')
         print("    --dfs                   use depth-first instead of breadth-first")
         print("    --budget N              cap output at N tokens (default 2000)")
-        print("    --graph <path>          path to graph.json (default graphify-out/graph.json)")
-        print("  save-result             save a Q&A result to graphify-out/memory/ for graph feedback loop")
+        print(
+            "    --graph <path>          path to graph.json (default graphify-out/graph.json)"
+        )
+        print(
+            "  save-result             save a Q&A result to graphify-out/memory/ for graph feedback loop"
+        )
         print("    --question Q            the question asked")
         print("    --answer A              the answer to save")
-        print("    --type T                query type: query|path_query|explain (default: query)")
+        print(
+            "    --type T                query type: query|path_query|explain (default: query)"
+        )
         print("    --nodes N1 N2 ...       source node labels cited in the answer")
-        print("    --memory-dir DIR        memory directory (default: graphify-out/memory)")
-        print("  check-update <path>     check needs_update flag and notify if semantic re-extraction is pending (cron-safe)")
-        print("  benchmark [graph.json]  measure token reduction vs naive full-corpus approach")
-        print("  hook install            install post-commit/post-checkout git hooks (all platforms)")
+        print(
+            "    --memory-dir DIR        memory directory (default: graphify-out/memory)"
+        )
+        print(
+            "  check-update <path>     check needs_update flag and notify if semantic re-extraction is pending (cron-safe)"
+        )
+        print(
+            "  benchmark [graph.json]  measure token reduction vs naive full-corpus approach"
+        )
+        print(
+            "  hook install            install post-commit/post-checkout git hooks (all platforms)"
+        )
         print("  hook uninstall          remove git hooks")
         print("  hook status             check if git hooks are installed")
-        print("  gemini install          write GEMINI.md section + BeforeTool hook (Gemini CLI)")
+        print(
+            "  gemini install          write GEMINI.md section + BeforeTool hook (Gemini CLI)"
+        )
         print("  gemini uninstall        remove GEMINI.md section + BeforeTool hook")
         print("  cursor install          write .cursor/rules/graphify.mdc (Cursor)")
         print("  cursor uninstall        remove .cursor/rules/graphify.mdc")
-        print("  claude install          write graphify section to CLAUDE.md + PreToolUse hook (Claude Code)")
-        print("  claude uninstall        remove graphify section from CLAUDE.md + PreToolUse hook")
+        print(
+            "  claude install          write graphify section to CLAUDE.md + PreToolUse hook (Claude Code)"
+        )
+        print(
+            "  claude uninstall        remove graphify section from CLAUDE.md + PreToolUse hook"
+        )
         print("  codex install           write graphify section to AGENTS.md (Codex)")
         print("  codex uninstall         remove graphify section from AGENTS.md")
-        print("  opencode install        write graphify section to AGENTS.md + tool.execute.before plugin (OpenCode)")
-        print("  opencode uninstall      remove graphify section from AGENTS.md + plugin")
+        print(
+            "  opencode install        write graphify section to AGENTS.md + tool.execute.before plugin (OpenCode)"
+        )
+        print(
+            "  opencode uninstall      remove graphify section from AGENTS.md + plugin"
+        )
+        print(
+            "  kilo install            install native Kilo skill + command + AGENTS.md + .kilo plugin"
+        )
+        print(
+            "  kilo uninstall          remove native Kilo skill + command + AGENTS.md + .kilo plugin"
+        )
         print("  aider install           write graphify section to AGENTS.md (Aider)")
         print("  aider uninstall         remove graphify section from AGENTS.md")
-        print("  copilot install         copy graphify skill to ~/.copilot/skills (GitHub Copilot CLI)")
+        print(
+            "  copilot install         copy graphify skill to ~/.copilot/skills (GitHub Copilot CLI)"
+        )
         print("  copilot uninstall       remove graphify skill from ~/.copilot/skills")
-        print("  vscode install          configure VS Code Copilot Chat (skill + .github/copilot-instructions.md)")
+        print(
+            "  vscode install          configure VS Code Copilot Chat (skill + .github/copilot-instructions.md)"
+        )
         print("  vscode uninstall        remove VS Code Copilot Chat configuration")
-        print("  claw install            write graphify section to AGENTS.md (OpenClaw)")
+        print(
+            "  claw install            write graphify section to AGENTS.md (OpenClaw)"
+        )
         print("  claw uninstall          remove graphify section from AGENTS.md")
-        print("  droid install           write graphify section to AGENTS.md (Factory Droid)")
+        print(
+            "  droid install           write graphify section to AGENTS.md (Factory Droid)"
+        )
         print("  droid uninstall        remove graphify section from AGENTS.md")
         print("  trae install            write graphify section to AGENTS.md (Trae)")
         print("  trae uninstall         remove graphify section from AGENTS.md")
         print("  trae-cn install         write graphify section to AGENTS.md (Trae CN)")
         print("  trae-cn uninstall      remove graphify section from AGENTS.md")
-        print("  antigravity install     write .agents/rules + .agents/workflows + skill (Google Antigravity)")
-        print("  antigravity uninstall   remove .agents/rules, .agents/workflows, and skill")
-        print("  hermes install          write skill to ~/.hermes/skills/graphify/ (Hermes)")
+        print(
+            "  antigravity install     write .agents/rules + .agents/workflows + skill (Google Antigravity)"
+        )
+        print(
+            "  antigravity uninstall   remove .agents/rules, .agents/workflows, and skill"
+        )
+        print(
+            "  hermes install          write skill to ~/.hermes/skills/graphify/ (Hermes)"
+        )
         print("  hermes uninstall        remove skill from ~/.hermes/skills/graphify/")
-        print("  kiro install            write skill to .kiro/skills/graphify/ + steering file (Kiro IDE/CLI)")
+        print(
+            "  kiro install            write skill to .kiro/skills/graphify/ + steering file (Kiro IDE/CLI)"
+        )
         print("  kiro uninstall          remove skill + steering file")
         print()
         return
@@ -1107,7 +1483,11 @@ def main() -> None:
             version_file = skill_dst.parent / ".graphify_version"
             if version_file.exists():
                 version_file.unlink()
-            for d in (skill_dst.parent, skill_dst.parent.parent, skill_dst.parent.parent.parent):
+            for d in (
+                skill_dst.parent,
+                skill_dst.parent.parent,
+                skill_dst.parent.parent.parent,
+            ):
                 try:
                     d.rmdir()
                 except OSError:
@@ -1115,6 +1495,15 @@ def main() -> None:
             print("; ".join(removed) if removed else "nothing to remove")
         else:
             print("Usage: graphify copilot [install|uninstall]", file=sys.stderr)
+            sys.exit(1)
+    elif cmd == "kilo":
+        subcmd = sys.argv[2] if len(sys.argv) > 2 else ""
+        if subcmd == "install":
+            _kilo_install(Path("."))
+        elif subcmd == "uninstall":
+            _kilo_uninstall(Path("."))
+        else:
+            print("Usage: graphify kilo [install|uninstall]", file=sys.stderr)
             sys.exit(1)
     elif cmd == "kiro":
         subcmd = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -1125,7 +1514,16 @@ def main() -> None:
         else:
             print("Usage: graphify kiro [install|uninstall]", file=sys.stderr)
             sys.exit(1)
-    elif cmd in ("aider", "codex", "opencode", "claw", "droid", "trae", "trae-cn", "hermes"):
+    elif cmd in (
+        "aider",
+        "codex",
+        "opencode",
+        "claw",
+        "droid",
+        "trae",
+        "trae-cn",
+        "hermes",
+    ):
         subcmd = sys.argv[2] if len(sys.argv) > 2 else ""
         if subcmd == "install":
             _agents_install(Path("."), cmd)
@@ -1146,7 +1544,12 @@ def main() -> None:
             print("Usage: graphify antigravity [install|uninstall]", file=sys.stderr)
             sys.exit(1)
     elif cmd == "hook":
-        from graphify.hooks import install as hook_install, uninstall as hook_uninstall, status as hook_status
+        from graphify.hooks import (
+            install as hook_install,
+            uninstall as hook_uninstall,
+            status as hook_status,
+        )
+
         subcmd = sys.argv[2] if len(sys.argv) > 2 else ""
         if subcmd == "install":
             print(hook_install(Path(".")))
@@ -1159,11 +1562,15 @@ def main() -> None:
             sys.exit(1)
     elif cmd == "query":
         if len(sys.argv) < 3:
-            print("Usage: graphify query \"<question>\" [--dfs] [--budget N] [--graph path]", file=sys.stderr)
+            print(
+                'Usage: graphify query "<question>" [--dfs] [--budget N] [--graph path]',
+                file=sys.stderr,
+            )
             sys.exit(1)
         from graphify.serve import _score_nodes, _bfs, _dfs, _subgraph_to_text
         from graphify.security import sanitize_label
         from networkx.readwrite import json_graph
+
         question = sys.argv[2]
         use_dfs = "--dfs" in sys.argv
         budget = 2000
@@ -1186,7 +1593,8 @@ def main() -> None:
                     sys.exit(1)
                 i += 1
             elif args[i] == "--graph" and i + 1 < len(args):
-                graph_path = args[i + 1]; i += 2
+                graph_path = args[i + 1]
+                i += 2
             else:
                 i += 1
         gp = Path(graph_path).resolve()
@@ -1199,6 +1607,7 @@ def main() -> None:
         try:
             import json as _json
             import networkx as _nx
+
             _raw = _json.loads(gp.read_text(encoding="utf-8"))
             try:
                 G = json_graph.node_link_graph(_raw, edges="links")
@@ -1218,6 +1627,7 @@ def main() -> None:
     elif cmd == "save-result":
         # graphify save-result --question Q --answer A --type T [--nodes N1 N2 ...]
         import argparse as _ap
+
         p = _ap.ArgumentParser(prog="graphify save-result")
         p.add_argument("--question", required=True)
         p.add_argument("--answer", required=True)
@@ -1226,6 +1636,7 @@ def main() -> None:
         p.add_argument("--memory-dir", default="graphify-out/memory")
         opts = p.parse_args(sys.argv[2:])
         from graphify.ingest import save_query_result as _sqr
+
         out = _sqr(
             question=opts.question,
             answer=opts.answer,
@@ -1236,11 +1647,15 @@ def main() -> None:
         print(f"Saved to {out}")
     elif cmd == "path":
         if len(sys.argv) < 4:
-            print("Usage: graphify path \"<source>\" \"<target>\" [--graph path]", file=sys.stderr)
+            print(
+                'Usage: graphify path "<source>" "<target>" [--graph path]',
+                file=sys.stderr,
+            )
             sys.exit(1)
         from graphify.serve import _score_nodes
         from networkx.readwrite import json_graph
         import networkx as _nx
+
         source_label = sys.argv[2]
         target_label = sys.argv[3]
         graph_path = "graphify-out/graph.json"
@@ -1286,10 +1701,11 @@ def main() -> None:
 
     elif cmd == "explain":
         if len(sys.argv) < 3:
-            print("Usage: graphify explain \"<node>\" [--graph path]", file=sys.stderr)
+            print('Usage: graphify explain "<node>" [--graph path]', file=sys.stderr)
             sys.exit(1)
         from graphify.serve import _find_node
         from networkx.readwrite import json_graph
+
         label = sys.argv[2]
         graph_path = "graphify-out/graph.json"
         args = sys.argv[3:]
@@ -1313,7 +1729,9 @@ def main() -> None:
         d = G.nodes[nid]
         print(f"Node: {d.get('label', nid)}")
         print(f"  ID:        {nid}")
-        print(f"  Source:    {d.get('source_file', '')} {d.get('source_location', '')}".rstrip())
+        print(
+            f"  Source:    {d.get('source_file', '')} {d.get('source_location', '')}".rstrip()
+        )
         print(f"  Type:      {d.get('file_type', '')}")
         print(f"  Community: {d.get('community', '')}")
         print(f"  Degree:    {G.degree(nid)}")
@@ -1330,9 +1748,13 @@ def main() -> None:
 
     elif cmd == "add":
         if len(sys.argv) < 3:
-            print("Usage: graphify add <url> [--author Name] [--contributor Name] [--dir ./raw]", file=sys.stderr)
+            print(
+                "Usage: graphify add <url> [--author Name] [--contributor Name] [--dir ./raw]",
+                file=sys.stderr,
+            )
             sys.exit(1)
         from graphify.ingest import ingest as _ingest
+
         url = sys.argv[2]
         author: str | None = None
         contributor: str | None = None
@@ -1341,11 +1763,14 @@ def main() -> None:
         i = 0
         while i < len(args):
             if args[i] == "--author" and i + 1 < len(args):
-                author = args[i + 1]; i += 2
+                author = args[i + 1]
+                i += 2
             elif args[i] == "--contributor" and i + 1 < len(args):
-                contributor = args[i + 1]; i += 2
+                contributor = args[i + 1]
+                i += 2
             elif args[i] == "--dir" and i + 1 < len(args):
-                target_dir = Path(args[i + 1]); i += 2
+                target_dir = Path(args[i + 1])
+                i += 2
             else:
                 i += 1
         try:
@@ -1362,6 +1787,7 @@ def main() -> None:
             print(f"error: path not found: {watch_path}", file=sys.stderr)
             sys.exit(1)
         from graphify.watch import watch as _watch
+
         try:
             _watch(watch_path)
         except ImportError as exc:
@@ -1372,14 +1798,22 @@ def main() -> None:
         watch_path = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(".")
         graph_json = watch_path / "graphify-out" / "graph.json"
         if not graph_json.exists():
-            print(f"error: no graph found at {graph_json} — run /graphify first", file=sys.stderr)
+            print(
+                f"error: no graph found at {graph_json} — run /graphify first",
+                file=sys.stderr,
+            )
             sys.exit(1)
         from networkx.readwrite import json_graph as _jg
         from graphify.build import build_from_json
         from graphify.cluster import cluster, score_all
-        from graphify.analyze import god_nodes, surprising_connections, suggest_questions
+        from graphify.analyze import (
+            god_nodes,
+            surprising_connections,
+            suggest_questions,
+        )
         from graphify.report import generate
         from graphify.export import to_json, to_html
+
         print("Loading existing graph...")
         _raw = json.loads(graph_json.read_text(encoding="utf-8"))
         G = build_from_json(_raw)
@@ -1392,14 +1826,27 @@ def main() -> None:
         labels = {cid: f"Community {cid}" for cid in communities}
         questions = suggest_questions(G, communities, labels)
         tokens = {"input": 0, "output": 0}
-        report = generate(G, communities, cohesion, labels, gods, surprises,
-                          {"warning": "cluster-only mode — file stats not available"},
-                          tokens, str(watch_path), suggested_questions=questions)
+        report = generate(
+            G,
+            communities,
+            cohesion,
+            labels,
+            gods,
+            surprises,
+            {"warning": "cluster-only mode — file stats not available"},
+            tokens,
+            str(watch_path),
+            suggested_questions=questions,
+        )
         out = watch_path / "graphify-out"
         (out / "GRAPH_REPORT.md").write_text(report, encoding="utf-8")
         to_json(G, communities, str(out / "graph.json"))
-        to_html(G, communities, str(out / "graph.html"), community_labels=labels or None)
-        print(f"Done — {len(communities)} communities. GRAPH_REPORT.md, graph.json and graph.html updated.")
+        to_html(
+            G, communities, str(out / "graph.html"), community_labels=labels or None
+        )
+        print(
+            f"Done — {len(communities)} communities. GRAPH_REPORT.md, graph.json and graph.html updated."
+        )
 
     elif cmd == "update":
         watch_path = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(".")
@@ -1407,12 +1854,18 @@ def main() -> None:
             print(f"error: path not found: {watch_path}", file=sys.stderr)
             sys.exit(1)
         from graphify.watch import _rebuild_code
+
         print(f"Re-extracting code files in {watch_path} (no LLM needed)...")
         ok = _rebuild_code(watch_path)
         if ok:
-            print("Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.")
+            print(
+                "Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant."
+            )
         else:
-            print("Nothing to update or rebuild failed — check output above.", file=sys.stderr)
+            print(
+                "Nothing to update or rebuild failed — check output above.",
+                file=sys.stderr,
+            )
             sys.exit(1)
 
     elif cmd == "check-update":
@@ -1420,6 +1873,7 @@ def main() -> None:
             print("Usage: graphify check-update <path>", file=sys.stderr)
             sys.exit(1)
         from graphify.watch import check_update
+
         check_update(Path(sys.argv[2]).resolve())
         sys.exit(0)
     elif cmd == "merge-graphs":
@@ -1430,14 +1884,20 @@ def main() -> None:
         i = 0
         while i < len(args):
             if args[i] == "--out" and i + 1 < len(args):
-                out_path = Path(args[i + 1]); i += 2
+                out_path = Path(args[i + 1])
+                i += 2
             else:
-                graph_paths.append(Path(args[i])); i += 1
+                graph_paths.append(Path(args[i]))
+                i += 1
         if len(graph_paths) < 2:
-            print("Usage: graphify merge-graphs <graph1.json> <graph2.json> [...] [--out merged.json]", file=sys.stderr)
+            print(
+                "Usage: graphify merge-graphs <graph1.json> <graph2.json> [...] [--out merged.json]",
+                file=sys.stderr,
+            )
             sys.exit(1)
         import networkx as _nx
         from networkx.readwrite import json_graph as _jg
+
         graphs = []
         for gp in graph_paths:
             if not gp.exists():
@@ -1460,12 +1920,17 @@ def main() -> None:
             out_data = _jg.node_link_data(merged)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(out_data, indent=2), encoding="utf-8")
-        print(f"Merged {len(graphs)} graphs → {merged.number_of_nodes()} nodes, {merged.number_of_edges()} edges")
+        print(
+            f"Merged {len(graphs)} graphs → {merged.number_of_nodes()} nodes, {merged.number_of_edges()} edges"
+        )
         print(f"Written to: {out_path}")
 
     elif cmd == "clone":
         if len(sys.argv) < 3:
-            print("Usage: graphify clone <github-url> [--branch <branch>] [--out <dir>]", file=sys.stderr)
+            print(
+                "Usage: graphify clone <github-url> [--branch <branch>] [--out <dir>]",
+                file=sys.stderr,
+            )
             sys.exit(1)
         url = sys.argv[2]
         branch: str | None = None
@@ -1474,9 +1939,11 @@ def main() -> None:
         i = 0
         while i < len(args):
             if args[i] == "--branch" and i + 1 < len(args):
-                branch = args[i + 1]; i += 2
+                branch = args[i + 1]
+                i += 2
             elif args[i] == "--out" and i + 1 < len(args):
-                out_dir = Path(args[i + 1]); i += 2
+                out_dir = Path(args[i + 1])
+                i += 2
             else:
                 i += 1
         local_path = _clone_repo(url, branch=branch, out_dir=out_dir)
@@ -1484,6 +1951,7 @@ def main() -> None:
 
     elif cmd == "benchmark":
         from graphify.benchmark import run_benchmark, print_benchmark
+
         graph_path = sys.argv[2] if len(sys.argv) > 2 else "graphify-out/graph.json"
         # Try to load corpus_words from detect output
         corpus_words = None
